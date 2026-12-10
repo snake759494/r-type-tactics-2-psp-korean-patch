@@ -1,0 +1,10 @@
+work/
+translation/
+*.iso
+*.xdelta
+*.ttf
+*.exe
+*.zip
+__pycache__/
+fonts/
+네이버카페_배포글.html
