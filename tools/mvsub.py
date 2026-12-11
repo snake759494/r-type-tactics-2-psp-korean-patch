@@ -99,6 +99,8 @@ def main(name,only_preview=False):
     lastsp={};
     for i,(a,b) in enumerate(AU):
         pass
+    global OSPS
+    OSPS=[x for t,x in nal_list(E[:AU[0][1]]) if t==7][0]
     print(name,'AU',len(AU))
     # pass A: 창 내 박스 크롭 수집
     for c in C:
@@ -197,7 +199,7 @@ def main(name,only_preview=False):
         if i==g1-1:
             tail=b''
             if g1<len(AU) and 7 not in tp[g1]: tail=spspps_before(g1)
-            enc_gop(frames,g0,AU,E,write_es,tail,spec.get('crf',20))
+            enc_gop(frames,g0,AU,E,write_es,b'',spec.get('crf',20))
             frames=[]; gi+=1
     cont.close()
     os.makedirs(os.path.join(ROOT,'work','out','movie'),exist_ok=True)
@@ -232,9 +234,37 @@ def skipify(au,es):
         if t==1: nal=pmf.skip_slice(pmf.rbsp(nal),S,P)
         out+=b'\0\0\0\1'+nal
     return out
+def nal_list(b):
+    ns=pmf.nals(b); out=[]
+    for j,(p,t) in enumerate(ns):
+        e=(ns[j+1][0]-(1 if b[ns[j+1][0]-1]==0 else 0)) if j+1<len(ns) else len(b)
+        out.append((t,bytes(b[p+3:e]).rstrip(b'\0') if j+1==len(ns) else bytes(b[p+3:e])))
+    return out
+def conform(aus,es,g0,AU,E):
+    """x264 AU를 원본 형식으로: 원본 AUD·SPS·SEI 사용, x264 PPS는 id 1로, 슬라이스 frame_num 폭·pps_id 재작성"""
+    xs={t:x for t,x in nal_list(es) if t in (7,8)}
+    S=pmf.sps_full(pmf.rbsp(xs[7][1:])); out=[]
+    for k,au in enumerate(aus):
+        o=nal_list(E[AU[g0+k][0]:AU[g0+k][1]])
+        osps=[x for t,x in o if t==7]; L2=pmf.sps_full(pmf.rbsp(OSPS[1:]))['l2fn']
+        r=b'\0\0\0\1'+[x for t,x in o if t==9][0]
+        nl=nal_list(au); P=None
+        for t,x in nl:
+            if t==8: P=pmf.pps_full(pmf.rbsp(x[1:])); CUR['P']=P
+        ops=[x for t,x in o if t in (7,8)]  # 원본 SPS/PPS(id 0)는 그대로 유지
+        if any(t==8 for t,_ in nl) and not any(t==7 for t,_ in o): ops=[OSPS]+ops
+        for x in ops: r+=b'\0\0\0\1'+x
+        if any(t==8 for t,_ in nl): r+=b'\0\0\0\1'+pmf.repps([x for t,x in nl if t==8][0])
+        for t,x in o:
+            if t==6: r+=b'\0\0\1'+x
+        for t,x in nl:
+            if t in (1,5): assert x[0]>>5; r+=b'\0\0\1'+pmf.reslice(x,S,CUR['P'],L2,fn_new=k)
+        out.append(r)
+    return out
+OSPS=None; CUR={}
 def enc_gop(frames,g0,AU,E,write_es,tail,crf):
     n=len(frames); raw=np.stack(frames).tobytes()
-    lim=[AU[g0+k][1]-AU[g0+k][0]-(len(tail)+2 if k==n-1 else 0) for k in range(n)]
+    lim=[AU[g0+k][1]-AU[g0+k][0] for k in range(n)]
     qp=[crf if l>=120 else 45 for l in lim]
     qf=os.path.join('work','mv','qp_%d.txt'%os.getpid())
     cab=1; bq=crf
@@ -242,13 +272,14 @@ def enc_gop(frames,g0,AU,E,write_es,tail,crf):
         if it==24: cab=0
         cmd=[FF,'-v','error','-f','rawvideo','-pix_fmt','rgb24','-s','%dx%d'%(W,H),'-r','30000/1001','-i','-',
              '-c:v','libx264','-profile:v','main','-level','2.1','-pix_fmt','yuv420p','-crf',str(bq),
-             '-x264-params','keyint=9999:min-keyint=9999:scenecut=0:bframes=0:ref=1:cabac='+str(cab)+':aud=1:repeat-headers=1:weightp='+('2' if cab else '0')+':8x8dct=0:open-gop=0:psy=0:aq-mode=0:mbtree=0:zones='+'/'.join('%d,%d,q=%d'%(k,k,qp[k]) for k in range(n)),
+             '-x264-params','keyint=9999:min-keyint=9999:scenecut=0:bframes=0:ref=1:cabac='+str(cab)+':aud=1:repeat-headers=1:weightp=0:8x8dct=0:open-gop=0:psy=0:aq-mode=0:mbtree=0:zones='+'/'.join('%d,%d,q=%d'%(k,k,qp[k]) for k in range(n)),
              '-color_range','tv','-colorspace','smpte170m','-f','h264','-']
         es=subprocess.run(cmd,input=raw,capture_output=True,cwd=ROOT).stdout
         aus=split_aus(es)
         assert len(aus)==n,(len(aus),n)
         if cab==0: aus=[skipify(x,es) if (k and lim[k]<120 and frames[k] is frames[k-1]) else x for k,x in enumerate(aus)]
-        bad=[k for k,(x,l) in enumerate(zip(aus,lim)) if not(len(x)==l or len(x)+5<=l)]
+        aus=conform(aus,es,g0,AU,E)
+        bad=[k for k,(x,l) in enumerate(zip(aus,lim)) if len(x)>l]
         if not bad: break
         st=lambda k: max(2,int(np.ceil(6*np.log2(len(aus[k])/max(lim[k]-5,8))))+1)
         if 0 in bad: bq=min(51,bq+st(0))
@@ -259,10 +290,9 @@ def enc_gop(frames,g0,AU,E,write_es,tail,crf):
     else:
         for k in bad[:3]: print('   bad',k,[(t,) for _,t in pmf.nals(aus[k])],aus[k][:80].hex())
         raise RuntimeError('no fit %d %s'%(g0,[(k,len(aus[k]),lim[k],qp[k]) for k in bad][:10]))
-    if tail: aus[-1]=aus[-1]+tail
     for k,x in enumerate(aus):
         l=AU[g0+k][1]-AU[g0+k][0]
-        if len(x)<l: x=x+b'\0\0\1\x0c'+b'\xff'*(l-len(x)-5)+b'\x80'
+        if len(x)<l: x=x+b'\0'*(l-len(x))
         assert len(x)==l
         write_es(AU[g0+k][0],x)
     print('  gop',g0,n,'cab',cab,'it',it,'qp %d-%d'%(min(qp),max(q for q,l in zip(qp,lim) if l>=120) if any(l>=120 for l in lim) else 0),'fill %.0f%%'%(100*sum(map(len,aus))/sum(AU[g0+k][1]-AU[g0+k][0] for k in range(n))))

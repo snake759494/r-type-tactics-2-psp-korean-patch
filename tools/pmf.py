@@ -87,3 +87,58 @@ def skip_slice(nal,S,P):
         if i!=1: w.se(r.se()); w.se(r.se())
     w.ue(S['mbs'])
     return bytes([hdr])+ebsp(w.bytes())
+class BRb:
+    """비트 리더(이미 RBSP)"""
+    def __init__(s,b): s.b=b; s.p=0
+    def u(s,n):
+        v=0
+        for _ in range(n): v=(v<<1)|((s.b[s.p>>3]>>(7-(s.p&7)))&1); s.p+=1
+        return v
+    def ue(s):
+        z=0
+        while s.u(1)==0: z+=1
+        return (1<<z)-1+s.u(z)
+    def se(s):
+        v=s.ue(); return (v+1)//2 if v&1 else -(v//2)
+def reslice(nal,S,P,l2fn_new,ppsid=1,fn_new=None):
+    """슬라이스 NAL(시작코드 제외)의 frame_num 비트 폭을 l2fn_new로 바꿔 다시 씀 (CABAC/CAVLC, P/I)"""
+    hdr=nal[0]; idr=(hdr&31)==5; ref=hdr>>5
+    b=rbsp(nal[1:]); r=BRb(b); w=BW()
+    w.ue(r.ue()); st=r.ue(); w.ue(st); r.ue(); w.ue(ppsid)
+    fn=r.u(S['l2fn']); fn=fn if fn_new is None else fn_new; w.u(l2fn_new,fn%(1<<l2fn_new))
+    if idr: w.ue(r.ue())
+    if S['poc']==0: w.u(S['l2poc'],r.u(S['l2poc']))
+    isP=st%5==0; assert st%5 in (0,2),st
+    if isP:
+        o=r.u(1); w.u(1,o)
+        if o: w.ue(r.ue())
+        m=r.u(1); w.u(1,m); assert m==0
+        assert not P['wp']
+    if ref:
+        if idr: w.u(1,r.u(1)); w.u(1,r.u(1))
+        else: a=r.u(1); w.u(1,a); assert a==0
+    if P['cabac'] and isP: w.ue(r.ue())
+    w.se(r.se())
+    if P['dfc']:
+        i=r.ue(); w.ue(i)
+        if i!=1: w.se(r.se()); w.se(r.se())
+    bits=w.bits
+    if P['cabac']:
+        while r.p%8: assert r.u(1)==1
+        while len(bits)%8: bits.append(1)
+        body=bytes(int(''.join(map(str,bits[i:i+8])),2) for i in range(0,len(bits),8))+b[r.p//8:]
+    else:
+        tot=len(b)*8
+        while not (b[(tot-1)>>3]>>(7-((tot-1)&7)))&1: tot-=1
+        while r.p<tot-1: bits.append(r.u(1))
+        bits=bits+[1]; bits+=[0]*((-len(bits))%8)
+        body=bytes(int(''.join(map(str,bits[i:i+8])),2) for i in range(0,len(bits),8))
+    return bytes([hdr])+ebsp(body)
+
+def repps(nal,ppsid=1):
+    """PPS NAL(시작코드 제외)의 pps_id를 바꾸고 nal_ref_idc=1"""
+    b=rbsp(nal[1:]); r=BRb(b); w=BW(); r.ue(); w.ue(ppsid)
+    tot=len(b)*8
+    while not (b[(tot-1)>>3]>>(7-((tot-1)&7)))&1: tot-=1
+    while r.p<tot-1: w.bits.append(r.u(1))
+    return bytes([(nal[0]&0x9f)|0x20])+ebsp(w.bytes())
