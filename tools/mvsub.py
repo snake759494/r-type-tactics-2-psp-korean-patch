@@ -241,24 +241,28 @@ def nal_list(b):
         out.append((t,bytes(b[p+3:e]).rstrip(b'\0') if j+1==len(ns) else bytes(b[p+3:e])))
     return out
 def conform(aus,es,g0,AU,E):
-    """x264 AU를 원본 형식으로: 원본 AUD·SPS·SEI 사용, x264 PPS는 id 1로, 슬라이스 frame_num 폭·pps_id 재작성"""
+    """x264 AU를 원본과 같은 구조로: 원본 AUD·SPS·PPS·SEI 그대로, 슬라이스는 원본 PPS(id 0) 기준으로 재작성. 새 PPS는 넣지 않음"""
     xs={t:x for t,x in nal_list(es) if t in (7,8)}
-    S=pmf.sps_full(pmf.rbsp(xs[7][1:])); out=[]
+    S=pmf.sps_full(pmf.rbsp(xs[7][1:])); Px=pmf.ppsx(xs[8])
+    L2=pmf.sps_full(pmf.rbsp(OSPS[1:]))['l2fn']
+    Po=None; j=g0
+    while Po is None:  # 이 GOP 시작 시점에 유효한 원본 PPS
+        pp=[x for t,x in nal_list(E[AU[j][0]:AU[j][1]]) if t==8]
+        if pp and j<=g0: Po=pmf.ppsx(pp[-1])
+        j-=1
+    out=[]
     for k,au in enumerate(aus):
         o=nal_list(E[AU[g0+k][0]:AU[g0+k][1]])
-        osps=[x for t,x in o if t==7]; L2=pmf.sps_full(pmf.rbsp(OSPS[1:]))['l2fn']
-        r=b'\0\0\0\1'+[x for t,x in o if t==9][0]
-        nl=nal_list(au); P=None
-        for t,x in nl:
-            if t==8: P=pmf.pps_full(pmf.rbsp(x[1:])); CUR['P']=P
-        ops=[x for t,x in o if t in (7,8)]  # 원본 SPS/PPS(id 0)는 그대로 유지
-        if any(t==8 for t,_ in nl) and not any(t==7 for t,_ in o): ops=[OSPS]+ops
-        for x in ops: r+=b'\0\0\0\1'+x
-        if any(t==8 for t,_ in nl): r+=b'\0\0\0\1'+pmf.repps([x for t,x in nl if t==8][0])
+        r=b''
         for t,x in o:
-            if t==6: r+=b'\0\0\1'+x
-        for t,x in nl:
-            if t in (1,5): assert x[0]>>5; r+=b'\0\0\1'+pmf.reslice(x,S,CUR['P'],L2,fn_new=k)
+            if t==8: Po=pmf.ppsx(x)
+            if t in (9,7,8): r+=b'\0\0\0\1'+x
+            elif t==6: r+=b'\0\0\1'+x
+        for t,x in nal_list(au):
+            if t==8: Px=pmf.ppsx(x)
+            if t in (1,5):
+                oh=[y[0] for tt,y in o if tt in (1,5)]; assert len(oh)==1 and (oh[0]&31)==t and x[0]>>5
+                r+=b'\0\0\1'+pmf.reslice0(bytes([oh[0]])+x[1:],S,Px,Po,L2,k)
         out.append(r)
     return out
 OSPS=None; CUR={}
@@ -269,7 +273,7 @@ def enc_gop(frames,g0,AU,E,write_es,tail,crf):
     qf=os.path.join('work','mv','qp_%d.txt'%os.getpid())
     cab=1; bq=crf
     for it in range(48):
-        if it==24: cab=0
+        pass
         cmd=[FF,'-v','error','-f','rawvideo','-pix_fmt','rgb24','-s','%dx%d'%(W,H),'-r','30000/1001','-i','-',
              '-c:v','libx264','-profile:v','main','-level','2.1','-pix_fmt','yuv420p','-crf',str(bq),
              '-x264-params','keyint=9999:min-keyint=9999:scenecut=0:bframes=0:ref=1:cabac='+str(cab)+':aud=1:repeat-headers=1:weightp=0:8x8dct=0:open-gop=0:psy=0:aq-mode=0:mbtree=0:zones='+'/'.join('%d,%d,q=%d'%(k,k,qp[k]) for k in range(n)),
@@ -292,7 +296,13 @@ def enc_gop(frames,g0,AU,E,write_es,tail,crf):
         raise RuntimeError('no fit %d %s'%(g0,[(k,len(aus[k]),lim[k],qp[k]) for k in bad][:10]))
     for k,x in enumerate(aus):
         l=AU[g0+k][1]-AU[g0+k][0]
-        if len(x)<l: x=x+b'\0'*(l-len(x))
+        if len(x)<l:  # cabac_zero_word(00 00 03)로 슬라이스 끝을 채우고, 나머지 1~2바이트는 3바이트 시작코드를 4바이트로
+            gap=l-len(x); rem=gap%3
+            if rem:
+                ps=[i for i in range(len(x)-2) if x[i:i+3]==b'\0\0\1' and (i==0 or x[i-1]!=0)][-rem:]
+                assert len(ps)==rem
+                for i in reversed(ps): x=x[:i]+b'\0'+x[i:]
+            x=x+b'\0\0\3'*(gap//3)
         assert len(x)==l
         write_es(AU[g0+k][0],x)
     print('  gop',g0,n,'cab',cab,'it',it,'qp %d-%d'%(min(qp),max(q for q,l in zip(qp,lim) if l>=120) if any(l>=120 for l in lim) else 0),'fill %.0f%%'%(100*sum(map(len,aus))/sum(AU[g0+k][1]-AU[g0+k][0] for k in range(n))))

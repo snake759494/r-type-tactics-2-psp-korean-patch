@@ -142,3 +142,36 @@ def repps(nal,ppsid=1):
     while not (b[(tot-1)>>3]>>(7-((tot-1)&7)))&1: tot-=1
     while r.p<tot-1: w.bits.append(r.u(1))
     return bytes([(nal[0]&0x9f)|0x20])+ebsp(w.bytes())
+
+def ppsx(nal):
+    """PPS NAL(시작코드 제외, 헤더 포함) 전체 필드"""
+    r=BRb(rbsp(nal[1:]))
+    return dict(id=r.ue(),sps=r.ue(),cabac=r.u(1),bot=r.u(1),ng=r.ue(),nr0=r.ue()+1,nr1=r.ue()+1,wp=r.u(1),wb=r.u(2),qp=26+r.se(),qs=26+r.se(),cqo=r.se(),dfc=r.u(1),ci=r.u(1),rp=r.u(1))
+def reslice0(nal,S,Px,Po,l2fn_new,fn_new):
+    """x264 슬라이스를 원본 PPS(Po, id 0) 기준으로 다시 씀: frame_num 폭, pps_id, slice_qp_delta, 가중 예측 표"""
+    for k in ('cabac','nr0','cqo','dfc','ci','rp','bot','ng'): assert Px[k]==Po[k],(k,Px,Po)
+    assert not Px['wp']
+    hdr=nal[0]; idr=(hdr&31)==5; ref=hdr>>5
+    b=rbsp(nal[1:]); r=BRb(b); w=BW()
+    w.ue(r.ue()); st=r.ue(); w.ue(st); r.ue(); w.ue(Po['id'])
+    r.u(S['l2fn']); w.u(l2fn_new,fn_new%(1<<l2fn_new))
+    if idr: w.ue(r.ue())
+    assert S['poc']==2
+    isP=st%5==0; assert st%5 in (0,2),st
+    if isP:
+        o=r.u(1); w.u(1,o)
+        if o: w.ue(r.ue())
+        m=r.u(1); w.u(1,m); assert m==0
+        if Po['wp']: w.ue(0); w.ue(0); w.u(1,0); w.u(1,0)
+    if ref:
+        if idr: w.u(1,r.u(1)); w.u(1,r.u(1))
+        else: a=r.u(1); w.u(1,a); assert a==0
+    if isP: w.ue(r.ue())
+    w.se(Px['qp']+r.se()-Po['qp'])
+    i=r.ue(); w.ue(i)
+    if i!=1: w.se(r.se()); w.se(r.se())
+    bits=w.bits
+    while r.p%8: assert r.u(1)==1
+    while len(bits)%8: bits.append(1)
+    body=bytes(int(''.join(map(str,bits[i:i+8])),2) for i in range(0,len(bits),8))+b[r.p//8:]
+    return bytes([hdr])+ebsp(body)

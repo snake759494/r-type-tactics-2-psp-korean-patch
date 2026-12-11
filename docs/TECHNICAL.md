@@ -20,5 +20,5 @@
 
 ## 동영상
 - PMF(H.264) 동영상의 일본어 자막 영역을 지우고 한글을 합성한 뒤, 해당 GOP만 x264로 다시 인코딩해 원래 바이트 위치에 넣습니다. 크기가 넘치면 양자화 값을 올려 다시 시도합니다(`tools/pmf.py`, `tools/mvsub.py`).
-- PSP 하드웨어 디코더와 맞추기 위해 재인코딩한 구간도 원본 SPS·AUD·SEI를 그대로 쓰고, x264가 만든 PPS는 id 1로 바꿔 원본 PPS(id 0)를 덮어쓰지 않게 합니다. 슬라이스 헤더는 원본 SPS에 맞게 frame_num 비트 수와 pps_id를 다시 씁니다(`tools/pmf.py`의 `reslice`·`repps`).
+- PSP 하드웨어 디코더와 맞추기 위해 재인코딩 구간도 원본 AUD·SPS·PPS·SEI를 바이트 그대로 둡니다. x264 슬라이스는 그 시점의 원본 PPS(id 0)에 맞춰 frame_num 비트 수·pps_id·slice_qp_delta·가중 예측 표를 다시 쓰고, 남는 공간은 cabac_zero_word로 채웁니다(`tools/pmf.py`의 `reslice0`). 그래서 슬라이스 데이터 말고는 원본 스트림과 구조가 같습니다.
 - 타이틀 동영상은 로고를 가리지 않도록 아래에 작은 한글 부제를 넣었습니다.

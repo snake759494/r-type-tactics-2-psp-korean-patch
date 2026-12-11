@@ -8,8 +8,8 @@ PSP 일본판 **R-TYPE TACTICS II -Operation BITTER CHOCOLATE- (アールタイ�
 
 1. 아래 해시와 일치하는 **원본 `.iso`** 를 준비합니다. (CSO·CHD 등으로 변환한 이미지에는 적용할 수 없습니다.)
    - PowerShell: `Get-FileHash -Algorithm MD5 -LiteralPath '.\R-Type Tactics II - Operation Bitter Chocolate (Japan) (v1.05).iso'`
-2. xdeltaUI 같은 도구로 원본 `.iso` 에 `RTypeTactics2_KR_v1.4.xdelta` 를 적용합니다. (Patch = xdelta, Source File = 원본 ISO, Output File = 새 파일명)
-   - 명령줄: `xdelta3 -d -s "R-Type Tactics II - Operation Bitter Chocolate (Japan) (v1.05).iso" RTypeTactics2_KR_v1.4.xdelta "R-Type Tactics II - Operation Bitter Chocolate (Korean).iso"`
+2. xdeltaUI 같은 도구로 원본 `.iso` 에 `RTypeTactics2_KR_v1.5.xdelta` 를 적용합니다. (Patch = xdelta, Source File = 원본 ISO, Output File = 새 파일명)
+   - 명령줄: `xdelta3 -d -s "R-Type Tactics II - Operation Bitter Chocolate (Japan) (v1.05).iso" RTypeTactics2_KR_v1.5.xdelta "R-Type Tactics II - Operation Bitter Chocolate (Korean).iso"`
 3. 만들어진 ISO를 PPSSPP 또는 커스텀 펌웨어(PSP·PS Vita Adrenaline 등)에서 실행합니다.
 
 | 항목 | 값 |
@@ -17,10 +17,10 @@ PSP 일본판 **R-TYPE TACTICS II -Operation BITTER CHOCOLATE- (アールタイ�
 | 원본 ISO 크기 | 1,699,577,856 바이트 |
 | 원본 ISO MD5 | `e8efc1e88f6a4aeb78c603fb5207db3a` |
 | 원본 ISO SHA-256 | `d1c45a83489e926a2715e4e94ff095a9e30da161248b084970f1dd6ec1499048` |
-| xdelta SHA-256 | `7c868371f7e9cb009e85da54cc1b89c9a65e55abf7a22a39bf84062decc996e6` |
+| xdelta SHA-256 | `f0c6257c3df1c70a4b8e3a41c2243462908512e7f4bc195c6d86dc9c630a68ab` |
 | 결과 ISO 크기 | 1,699,577,856 바이트 |
-| 결과 ISO MD5 | `37fe80369c7091546202f4357456bd71` |
-| 결과 ISO SHA-256 | `a81bba86275d7209a7865069dde6ccff11ebe37edd46b37caf6a4604939daa61` |
+| 결과 ISO MD5 | `d922bc963ee1b15088a2e9ad1c84a4fa` |
+| 결과 ISO SHA-256 | `63d0b8cbb9761b37d7c6a7742187a46b342e37d74df95e77c3160752f7b97d0e` |
 
 ## 주의
 - 일본판 v1.05(NPJH-50119) 원본 전용입니다.

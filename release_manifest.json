@@ -1,12 +1,12 @@
 {
-    "version": "v1.4",
-    "asset": "RTypeTactics2_KR_v1.4.xdelta",
-    "asset_size": 28528734,
-    "asset_sha256": "7c868371f7e9cb009e85da54cc1b89c9a65e55abf7a22a39bf84062decc996e6",
+    "version": "v1.5",
+    "asset": "RTypeTactics2_KR_v1.5.xdelta",
+    "asset_size": 29108678,
+    "asset_sha256": "f0c6257c3df1c70a4b8e3a41c2243462908512e7f4bc195c6d86dc9c630a68ab",
     "source_iso_size": 1699577856,
     "source_iso_md5": "e8efc1e88f6a4aeb78c603fb5207db3a",
     "source_iso_sha256": "d1c45a83489e926a2715e4e94ff095a9e30da161248b084970f1dd6ec1499048",
     "result_iso_size": 1699577856,
-    "result_iso_md5": "37fe80369c7091546202f4357456bd71",
-    "result_iso_sha256": "a81bba86275d7209a7865069dde6ccff11ebe37edd46b37caf6a4604939daa61"
+    "result_iso_md5": "d922bc963ee1b15088a2e9ad1c84a4fa",
+    "result_iso_sha256": "63d0b8cbb9761b37d7c6a7742187a46b342e37d74df95e77c3160752f7b97d0e"
 }
